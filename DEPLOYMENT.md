@@ -1,13 +1,13 @@
-# Frontend deployment (static Vite site)
+# Frontend deployment (Vercel static Vite site)
 
-Build settings:
+Vercel project settings:
+- Framework preset: Vite (or Other)
 - Root directory: `frontend`
-- Build command: `npm ci && npm run build`
-- Publish/output directory: `dist`
+- Build command: `npm run build` (Vercel installs dependencies; `npm ci && npm run build` is also valid)
+- Output directory: `dist`
+- No frontend environment variables are currently required for the static site.
 
-The site is a Vite multi-page application. The build produces static files in `frontend/dist`.
-
-For Netlify, the existing `frontend/public/_redirects` file is copied into the build output. For other static hosts, configure equivalent fallback/routing behavior if needed.
+The site is a Vite multi-page application. It builds static files into `frontend/dist`. Vercel supports the existing HTML entry points. If custom rewrites are needed, configure them in Vercel project settings or add a `vercel.json` after confirming routing behavior; avoid SPA fallback rewrites that would replace existing multi-page HTML routes.
 
 ## Current integration status
 - Supabase project, schema and private `user-documents` bucket are provisioned.
@@ -21,7 +21,7 @@ For Netlify, the existing `frontend/public/_redirects` file is copied into the b
 - Backend root directory: `backend`
 - Install: `pip install -r requirements.txt`
 - ASGI application: `app.main:app`
-- Start command: `uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}` (use the platform's port-variable syntax if it differs).
+- Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
 - Set `ENVIRONMENT=production`, `DEBUG=false`, `LOG_LEVEL=INFO`, `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY`, `AI_BASE_URL`, `TESSERACT_EXECUTABLE`, `OCR_LANGUAGE`, `CORS_ORIGINS`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_BUCKET_NAME` in the hosting provider's secret/environment settings.
 - Configure CORS to the exact deployed frontend origin(s).
 - Current local document storage is ephemeral on many hosting platforms; persistent storage or Supabase Storage integration is required before relying on uploaded files across restarts/deploys.
