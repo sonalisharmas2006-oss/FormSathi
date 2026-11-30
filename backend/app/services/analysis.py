@@ -252,7 +252,7 @@ class AnalysisService:
                     record.updated_at = datetime.now(UTC)
                     self.results.put(record)
                     result = None
-                    chunk_attempt_limit = max(1, self.config.ai_max_retries) + 1
+                    chunk_attempt_limit = self.config.ai_max_retries + 1
                     for attempt in range(1, chunk_attempt_limit + 1):
                         token = response_info.set({})
                         chunk_error = None
