@@ -627,7 +627,7 @@ def test_background_analysis_failure_is_persisted_safely(setup):
     persisted = client.get(url + "/analysis")
     assert persisted.status_code == 200
     assert persisted.json()["status"] == "failed"
-    assert persisted.json()["error"] == "Analysis could not be completed."
+    assert persisted.json()["error"] == "AI provider request failed."
     assert "private provider diagnostic" not in persisted.text
 
 
