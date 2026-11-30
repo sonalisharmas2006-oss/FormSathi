@@ -244,7 +244,9 @@ class AnalysisService:
                     > self.config.ai_max_input_chars
                 ):
                     raise AnalysisLimit()
-                chunks = plan(key, pages, self.config.ai_chunk_chars)
+                # Smaller chunks reduce provider truncation and evidence mismatches on free models.
+                chunk_budget = min(self.config.ai_chunk_chars, 2800)
+                chunks = plan(key, pages, chunk_budget)
                 record.total_chunks = len(chunks)
                 last_error = None
                 for number, chunk in enumerate(chunks, 1):
@@ -276,6 +278,11 @@ class AnalysisService:
                                 "unsupported_fact",
                                 "outside_submitted_chunk",
                                 "wrong_page",
+                                "schema_mismatch",
+                                "truncated",
+                                "unexpected_finish_reason",
+                                "invalid_content_type",
+                                "response_size_limit",
                             }
                             should_retry = temporary and attempt < chunk_attempt_limit
                             delay = retry_delay(attempt) if should_retry else None
