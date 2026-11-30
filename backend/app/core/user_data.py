@@ -6,8 +6,8 @@ from urllib.parse import quote
 import httpx
 from fastapi import HTTPException
 
-from app.core.auth import AuthenticatedUser
 from app.config import settings
+from app.core.auth import AuthenticatedUser
 
 
 logger = logging.getLogger("formsathi.user_data")
