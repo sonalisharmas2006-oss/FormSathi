@@ -1,5 +1,6 @@
 import random
 import re
+from difflib import SequenceMatcher
 import time
 import unicodedata
 from datetime import UTC, datetime, timedelta
@@ -57,6 +58,29 @@ def _normalize_evidence(text: str, *, punctuation: bool = False) -> str:
     return value
 
 
+
+def _fuzzy_excerpt_match(quote: str, text: str) -> bool:
+    """Conservative matching for small OCR/formatting differences."""
+    q = _normalize_evidence(quote, punctuation=True)
+    t = _normalize_evidence(text, punctuation=True)
+    if not q or not t:
+        return False
+    if q in t:
+        return True
+    q_words = q.split()
+    t_words = t.split()
+    if len(q_words) < 8:
+        return False
+    target = len(q_words)
+    low = max(1, max(target - 3, int(target * 0.8)))
+    high = min(len(t_words), target + max(3, int(target * 0.2)))
+    for size in range(low, high + 1):
+        for start in range(len(t_words) - size + 1):
+            candidate = " ".join(t_words[start:start + size])
+            if SequenceMatcher(None, q, candidate).ratio() >= 0.88:
+                return True
+    return False
+
 def verify(
     node: object,
     key: UUID,
@@ -88,11 +112,8 @@ def verify(
             and punctuation_quote
             and punctuation_quote in punctuation_chunk
         )
-        chunk_match = (
-            exact_chunk_match
-            or normalized_chunk_match
-            or punctuation_chunk_match
-        )
+        fuzzy_chunk_match = bool(ev.page_number in chunk and _fuzzy_excerpt_match(ev.text, chunk_text))
+        chunk_match = exact_chunk_match or normalized_chunk_match or punctuation_chunk_match or fuzzy_chunk_match
         if not chunk_match:
             if any(ev.text in item.extracted_text for item in pages.values()):
                 raise InvalidOutput("wrong_page", path)
@@ -104,6 +125,7 @@ def verify(
                 ev.text in page.extracted_text
                 or (normalized_quote and normalized_quote in page_normalized)
                 or (punctuation_quote and punctuation_quote in page_punctuation)
+                or _fuzzy_excerpt_match(ev.text, page.extracted_text)
             )
             if not found_on_page:
                 raise InvalidOutput("excerpt_not_found", path)
@@ -123,11 +145,8 @@ def verify(
         punctuation_page_match = bool(
             punctuation_quote and punctuation_quote in punctuation_page
         )
-        if not (
-            exact_page_match
-            or normalized_page_match
-            or punctuation_page_match
-        ):
+        fuzzy_page_match = _fuzzy_excerpt_match(ev.text, page.extracted_text)
+        if not (exact_page_match or normalized_page_match or punctuation_page_match or fuzzy_page_match):
             raise InvalidOutput("excerpt_not_found", path)
 
         normalized_value = _normalize_evidence(node.value)
@@ -140,6 +159,8 @@ def verify(
         if (
             not exact_chunk_match
             or not exact_page_match
+            or fuzzy_chunk_match
+            or fuzzy_page_match
             or node.status != "explicit"
             or page.extraction_method == "ocr"
             or page.warnings
