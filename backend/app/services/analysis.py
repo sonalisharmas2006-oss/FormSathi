@@ -272,6 +272,10 @@ class AnalysisService:
                                 "invalid_envelope_json",
                                 "invalid_envelope_shape",
                                 "invalid_json",
+                                "excerpt_not_found",
+                                "unsupported_fact",
+                                "outside_submitted_chunk",
+                                "wrong_page",
                             }
                             should_retry = temporary and attempt < chunk_attempt_limit
                             delay = retry_delay(attempt) if should_retry else None
