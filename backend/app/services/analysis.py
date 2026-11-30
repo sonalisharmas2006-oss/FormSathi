@@ -280,7 +280,7 @@ class AnalysisService:
                 ):
                     raise AnalysisLimit()
                 # Smaller chunks reduce provider truncation and evidence mismatches on free models.
-                chunk_budget = min(self.config.ai_chunk_chars, 2800)
+                chunk_budget = min(self.config.ai_chunk_chars, 2200)
                 chunks = plan(key, pages, chunk_budget)
                 record.total_chunks = len(chunks)
                 last_error = None
@@ -295,7 +295,21 @@ class AnalysisService:
                         chunk_error = None
                         should_retry = False
                         try:
-                            raw = self.provider.extract(source(key, chunk))
+                            request_source = source(key, chunk)
+                            if attempt > 1 and isinstance(chunk_error, InvalidOutput):
+                                feedback = {
+                                    "excerpt_not_found": "Every evidence quote must be copied verbatim from the page text in this request. Do not paraphrase or quote outside these pages. Use fewer facts if needed.",
+                                    "unsupported_fact": "Each fact value must be a literal substring of its own evidence quote. Remove facts that cannot be supported verbatim.",
+                                    "wrong_page": "Use only the page number corresponding to the quote. Do not cite a different page.",
+                                    "schema_mismatch": "Return the exact required JSON schema only. Every fact must have value, status, and evidence fields. No extra keys.",
+                                    "invalid_json": "Return valid JSON only, with no markdown fences or explanatory text.",
+                                    "truncated": "Return a smaller extraction with fewer facts so the JSON finishes. Never truncate or omit closing braces.",
+                                }.get(chunk_error.reason, "Correct the prior validation failure. Return fewer facts and exact evidence quotes if necessary.")
+                                import json
+                                payload = json.loads(request_source)
+                                payload["validation_feedback"] = feedback
+                                request_source = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+                            raw = self.provider.extract(request_source)
                             result = parse_output(raw, key)
                             verify(result, key, pages, chunk)
                             log_success(
