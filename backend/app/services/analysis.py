@@ -88,16 +88,29 @@ def verify(
             and punctuation_quote
             and punctuation_quote in punctuation_chunk
         )
-        if not (
+        chunk_match = (
             exact_chunk_match
             or normalized_chunk_match
             or punctuation_chunk_match
-        ):
-            if ev.text in page.extracted_text:
-                raise InvalidOutput("outside_submitted_chunk", path)
+        )
+        if not chunk_match:
             if any(ev.text in item.extracted_text for item in pages.values()):
                 raise InvalidOutput("wrong_page", path)
-            raise InvalidOutput("excerpt_not_found", path)
+            page_normalized = _normalize_evidence(page.extracted_text)
+            page_punctuation = _normalize_evidence(
+                page.extracted_text, punctuation=True
+            )
+            found_on_page = bool(
+                ev.text in page.extracted_text
+                or (normalized_quote and normalized_quote in page_normalized)
+                or (punctuation_quote and punctuation_quote in page_punctuation)
+            )
+            if not found_on_page:
+                raise InvalidOutput("excerpt_not_found", path)
+            # Page-verified quotes outside a chunk are retained for manual review.
+            outside_chunk = True
+        else:
+            outside_chunk = False
 
         exact_page_match = ev.text in page.extracted_text
         normalized_page = _normalize_evidence(page.extracted_text)
@@ -131,6 +144,7 @@ def verify(
             or page.extraction_method == "ocr"
             or page.warnings
             or ev.confidence < 0.8
+            or outside_chunk
         ):
             ev.verification_required = True
     elif isinstance(node, BaseModel):
