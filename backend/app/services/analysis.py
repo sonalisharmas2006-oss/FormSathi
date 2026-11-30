@@ -2,7 +2,7 @@ import random
 import re
 import time
 import unicodedata
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from pydantic import BaseModel, ValidationError
@@ -187,6 +187,9 @@ def parse_output(raw: str, key: UUID) -> Extraction:
         ) from None
 
 
+PROCESSING_STALE_AFTER = timedelta(minutes=15)
+
+
 class AnalysisService:
     def __init__(
         self, config: Settings, documents: DocumentRepository, provider: AIProvider
@@ -198,7 +201,23 @@ class AnalysisService:
 
     def get(self, key: UUID) -> AnalysisRecord:
         self.documents.get(key)
-        return self.results.get(key)
+        record = self.results.get(key)
+        # FastAPI BackgroundTasks are process-local. If a worker exits after
+        # accepting a job, make the persisted record recoverable instead of
+        # leaving clients polling "processing" forever. Chunk progress refreshes
+        # updated_at, so a healthy long-running analysis keeps its lease alive.
+        if (
+            record.status == "processing"
+            and datetime.now(UTC) - record.updated_at > PROCESSING_STALE_AFTER
+        ):
+            record.status = "failed"
+            record.error = (
+                "The analysis worker stopped before completing this job. "
+                "Please retry the analysis."
+            )
+            record.updated_at = datetime.now(UTC)
+            self.results.put(record)
+        return record
 
     def analyze(self, key: UUID) -> AnalysisRecord:
         with analysis_lock(key):

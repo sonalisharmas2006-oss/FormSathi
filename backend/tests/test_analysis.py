@@ -596,3 +596,62 @@ def test_safe_failure_diagnostics(setup, case, reason, monkeypatch):
         assert "unsupported_parameter" in message
     if case == "length":
         assert "'truncated': True" in message
+
+
+def test_background_analysis_deduplicates_processing_jobs(setup):
+    from fastapi import BackgroundTasks
+
+    from app.api.v1.endpoints.analysis import analyze
+
+    _, _, service, _, key = setup
+    tasks = BackgroundTasks()
+
+    first = analyze(key, tasks, service, background=True)
+    assert first.status_code == 202
+    assert len(tasks.tasks) == 1
+
+    second = analyze(key, tasks, service, background=True)
+    assert second.status == "processing"
+    assert second.document_id == key
+    assert len(tasks.tasks) == 1
+
+
+def test_background_analysis_failure_is_persisted_safely(setup):
+    client, url, _, replies, _ = setup
+    replies.append(500)
+
+    response = client.post(url + "/analyze?background=true")
+    assert response.status_code == 202
+    assert response.json()["status"] == "processing"
+
+    persisted = client.get(url + "/analysis")
+    assert persisted.status_code == 200
+    assert persisted.json()["status"] == "failed"
+    assert persisted.json()["error"] == "Analysis could not be completed."
+    assert "private provider diagnostic" not in persisted.text
+
+
+def test_stale_processing_record_becomes_retryable_failure(setup):
+    from datetime import timedelta
+
+    client, url, service, _, key = setup
+    now = datetime.now(UTC)
+    stale = service.results.get(key) if service.results.files.exists(key) else None
+    if stale is None:
+        from app.schemas.analysis import AnalysisRecord
+
+        stale = AnalysisRecord(
+            document_id=key,
+            provider=service.config.ai_provider,
+            model=service.config.ai_model,
+            status="processing",
+            created_at=now - timedelta(minutes=20),
+            updated_at=now - timedelta(minutes=20),
+        )
+    service.results.put(stale)
+
+    response = client.get(url + "/analysis")
+    assert response.status_code == 200
+    assert response.json()["status"] == "failed"
+    assert "Please retry" in response.json()["error"]
+    assert service.results.get(key).status == "failed"
