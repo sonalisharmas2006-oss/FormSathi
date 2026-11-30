@@ -6,8 +6,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from fastapi.responses import JSONResponse
 
 from app.schemas.analysis import AnalysisRecord
-from app.services.analysis import AnalysisService
 from app.services.ai_provider import CompatibleAI
+from app.services.analysis import AnalysisService
 from app.services.documents import DocumentService, document_service
 
 
