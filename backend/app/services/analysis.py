@@ -290,22 +290,15 @@ class AnalysisService:
                     self.results.put(record)
                     result = None
                     chunk_attempt_limit = self.config.ai_max_retries + 1
+                    retry_feedback = None
                     for attempt in range(1, chunk_attempt_limit + 1):
                         token = response_info.set({})
                         chunk_error = None
                         should_retry = False
                         try:
                             request_source = source(key, chunk)
-                            if attempt > 1 and isinstance(chunk_error, InvalidOutput):
-                                feedback = {
-                                    "excerpt_not_found": "Every evidence quote must be copied verbatim from the page text in this request. Do not paraphrase or quote outside these pages. Use fewer facts if needed.",
-                                    "unsupported_fact": "Each fact value must be a literal substring of its own evidence quote. Remove facts that cannot be supported verbatim.",
-                                    "wrong_page": "Use only the page number corresponding to the quote. Do not cite a different page.",
-                                    "schema_mismatch": "Return the exact required JSON schema only. Every fact must have value, status, and evidence fields. No extra keys.",
-                                    "invalid_json": "Return valid JSON only, with no markdown fences or explanatory text.",
-                                    "truncated": "Return a smaller extraction with fewer facts so the JSON finishes. Never truncate or omit closing braces.",
-                                }.get(chunk_error.reason, "Correct the prior validation failure. Return fewer facts and exact evidence quotes if necessary.")
-                                import json
+                            if retry_feedback:
+                                feedback = retry_feedback
                                 payload = json.loads(request_source)
                                 payload["validation_feedback"] = feedback
                                 request_source = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
@@ -318,6 +311,14 @@ class AnalysisService:
                         except InvalidOutput as exc:
                             result = None
                             chunk_error = exc
+                            retry_feedback = {
+                                    "excerpt_not_found": "Every evidence quote must be copied verbatim from the page text in this request. Do not paraphrase or quote outside these pages. Use fewer facts if needed.",
+                                    "unsupported_fact": "Each fact value must be a literal substring of its own evidence quote. Remove facts that cannot be supported verbatim.",
+                                    "wrong_page": "Use only the page number corresponding to the quote. Do not cite a different page.",
+                                    "schema_mismatch": "Return the exact required JSON schema only. Every fact must have value, status, and evidence fields. No extra keys.",
+                                    "invalid_json": "Return valid JSON only, with no markdown fences or explanatory text.",
+                                    "truncated": "Return a smaller extraction with fewer facts so the JSON finishes. Never truncate or omit closing braces.",
+                                }.get(exc.reason, "Correct the prior validation failure. Return fewer facts and exact evidence quotes if necessary.")
                             temporary = exc.reason in {
                                 "empty_content",
                                 "invalid_envelope_json",
